@@ -32,18 +32,18 @@
     "example:prompt": "electron example/prompt",
     "example:shortcuts": "electron example/shortcuts",
     "test": "vitest run",
-    "publish:patch": "npm whoami && npm test && npm version patch && npm publish && git push --follow-tags && npm cache clean make-fetch-happen:request-cache:https://registry.npmjs.org/electron-update-from-npm"
+    "publish:patch": "npm whoami && npm test && npm version patch && npm publish && git push --follow-tags"
   },
   "dependencies": {
     "hosted-git-info": "^9.0.3",
-    "semver": "^7.8.5"
+    "semver": "^7.8.6"
   },
   "peerDependencies": {
     "electron": ">=30"
   },
   "devDependencies": {
-    "electron": "^44.4.5",
-    "vitest": "^5.0.2"
+    "electron": "^45.3.0",
+    "vitest": "^5.1.0"
   },
   "keywords": [
     "electron",
