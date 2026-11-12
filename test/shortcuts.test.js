@@ -64,10 +64,10 @@ describe('createShortcuts', () => {
     expect(mocks.app.setAppUserModelId).toHaveBeenCalledWith('com.example.my-app')
   })
 
-  it('starts the app in the home folder', async () => {
+  it('starts the app in its own folder', async () => {
     await launch()
     const cwds = mocks.shell.writeShortcutLink.mock.calls.map(([, , { cwd }]) => cwd)
-    expect(cwds).toEqual([mocks.dirs.home, mocks.dirs.home])
+    expect(cwds).toEqual([mocks.dirs.app, mocks.dirs.app])
   })
 
   it('writes nothing on later launches of the same install, so a deleted shortcut stays deleted', async () => {

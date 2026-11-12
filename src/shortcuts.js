@@ -61,7 +61,7 @@ class WindowsLinks { // @windows
     const written = shell.writeShortcutLink(path, 'create', { // 'create' overwrites an existing one
       target:         process.execPath,
       args:           `"${app.getAppPath()}"`,
-      cwd:            app.getPath('home'), // else Explorer starts the app in System32
+      cwd:            app.getAppPath(), // else Explorer starts the app in System32
       description:    this.shortcut.description,
       icon:           this.shortcut.icon ? this.#ico ??= this.#writeIco() : process.execPath,
       iconIndex:      0,
