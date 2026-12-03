@@ -3,10 +3,10 @@
 Publish your Electron app to npm or GitHub, and people can run it without an installer:
 
 ```sh
-npx my-app                    # try it
-npm i -g my-app               # install it from the npm registry
-npm i -g github:owner/my-app  # or install it straight from GitHub, private repos too
-my-app                        # then launch it
+npx my-app                                     # try it
+npm i -g my-app                                # install it from the npm registry
+npm i -g github:owner/my-app --allow-git=root  # or straight from GitHub, private repos too (npm 12 needs --allow-git)
+my-app                                         # then launch it
 ```
 
 This package adds what an installer would have given you: auto-update and Start Menu / Desktop shortcuts.\

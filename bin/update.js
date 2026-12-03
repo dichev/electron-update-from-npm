@@ -35,7 +35,9 @@ while (true) {
 
 // ── 2. Update and reopen ─────────────────────────────────────────────────────
 
-const { status } = spawnSync(`npm i -g ${spec} --loglevel=http`, { shell: true, stdio: 'inherit' })
+// npm 12 fetches the app from git only when allowed; npm 11 would also block a registry release's git deps
+const isGit = !(spec === name || spec.startsWith(`${name}@`))
+const { status } = spawnSync(`npm i -g ${spec} ${isGit ? '--allow-git=root' : ''} --loglevel=http`, { shell: true, stdio: 'inherit' })
 if (status !== 0) await sleep(5_000) // leaves npm's error readable before the window closes
 
 // Reopen even after a failed update: the running copy, as a failed install from npx leaves no global one
