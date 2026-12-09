@@ -9,8 +9,25 @@ npm i -g github:owner/my-app --allow-git=root  # or straight from GitHub, privat
 my-app                                         # then launch it
 ```
 
-This package adds what an installer would have given you: auto-update and Start Menu / Desktop shortcuts.\
-You need **no code signing** and **no release server**: `npm publish` or a pushed `v<version>` tag is your release.
+This package adds what an installer would have given you: auto-update and Start Menu / Desktop shortcuts. You need **no code signing** and **no release server**: `npm publish` or a pushed `v<version>` tag is your release.
+
+## Why not electron-updater?
+
+[electron-updater](https://www.npmjs.com/package/electron-updater) is built for shipping to the public, so it requires a bit too much: a builder for installers, a release server, code signing (or macOS won't update you and Windows calls you malware), and a token baked into the app for private repos.
+
+For a dev tool or a private team app, that's too much hassle. This package skips all of it by simply distributing your app through **npm**:
+
+- **No installers, no signing** (`npm i -g` skips the OS's download checks)
+- **No release server**
+- **Auto-updates inside the app**
+- **Demo run (`npx my-app`)**
+- **Private repos, no token in the app** (npm uses each user's own GitHub sign-in)
+
+All it asks is Node and npm on your users' machines, and each update is a full `npm i -g`. Perfect for dev tools and team apps; for apps aimed at everyone, electron-updater is still the way.
+
+### And why not update-notifier?
+
+[update-notifier](https://www.npmjs.com/package/update-notifier) is great for CLIs: it prints an "update available" box and leaves `npm i -g` to the user. An app opened from a shortcut has no terminal, so nobody would see it. This package checks, installs and reopens the app itself.
 
 ## Install
 

@@ -42,8 +42,8 @@
     "electron": ">=30"
   },
   "devDependencies": {
-    "electron": "^45.3.0",
-    "vitest": "^5.1.0"
+    "electron": "^45.7.0",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "electron",
