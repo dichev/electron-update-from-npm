@@ -3,10 +3,10 @@
 Publish your Electron app to npm or GitHub, and people can run it without an installer:
 
 ```sh
-npx my-app                                     # try it
-npm i -g my-app                                # install it from the npm registry
-npm i -g github:owner/my-app --allow-git=root  # or straight from GitHub, private repos too (npm 12 needs --allow-git)
-my-app                                         # then launch it
+npx my-app                                    # try it
+npm i -g my-app                               # install it from the npm registry
+npm i -g github:owner/my-app --allow-git=all  # or straight from GitHub, private repos too (npm 12 needs --allow-git)
+my-app                                        # then launch it
 ```
 
 This package adds what an installer would have given you: auto-update and Start Menu / Desktop shortcuts. You need **no code signing** and **no release server**: `npm publish` or a pushed `v<version>` tag is your release.
@@ -35,7 +35,7 @@ All it asks is Node and npm on your users' machines, and each update is a full `
 npm install electron-update-from-npm
 ```
 
-Requires Electron 30+ and npm (not pnpm or yarn). ESM-only (from CommonJS, use `await import()`).
+Your users install and update the app with npm (not pnpm or yarn), whatever you develop it with.
 
 ## Quick example
 

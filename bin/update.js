@@ -35,9 +35,9 @@ while (true) {
 
 // ── 2. Update and reopen ─────────────────────────────────────────────────────
 
-// npm 12 fetches the app from git only when allowed; npm 11 would also block a registry release's git deps
+// npm 12 fetches the app from git only when allowed. Not with `root`: npm 11 refuses it then, for a global install
 const isGit = !(spec === name || spec.startsWith(`${name}@`))
-const { status } = spawnSync(`npm i -g ${spec} ${isGit ? '--allow-git=root' : ''} --loglevel=http`, { shell: true, stdio: 'inherit' })
+const { status } = spawnSync(`npm i -g ${spec} ${isGit ? '--allow-git=all' : ''} --loglevel=http`, { shell: true, stdio: 'inherit' })
 if (status !== 0) await sleep(5_000) // leaves npm's error readable before the window closes
 
 // Reopen even after a failed update: the running copy, as a failed install from npx leaves no global one
