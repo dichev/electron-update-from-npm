@@ -81,8 +81,9 @@ const update = await updater.check() // asks again on each call, e.g. on a timer
 //   update.spec is what gets installed: 'my-app@1.3.0', or 'github:owner/repo#v1.3.0' with a source;
 //   for 'install' it's 'my-app', or absent with a source (install() looks up the latest tag)
 
-await updater.install(update.spec) // close, npm i -g, reopen via your package.json `bin` (the old version if it
-                                   // failed); without an argument, installs what the last check found
+await updater.install(update.spec) // close, npm i -g with its progress in a terminal (Windows, macOS), reopen via
+                                   // your package.json `bin` (the old version if it failed); without an argument,
+                                   // installs what the last check found
 
 updater.createShortcuts({ // Start Menu + Desktop on Windows, ~/Applications on macOS; once per npm i -g, none under npx
   name,                 // shortcut name (default: app.getName()); a repo checkout gets "<name> (local)"

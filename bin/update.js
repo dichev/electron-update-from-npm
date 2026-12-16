@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
+import { ProgressWindow } from './mac/progress-window.js'
 
 
 // ── 1. CLI, then wait for the app to exit ────────────────────────────────────
@@ -35,10 +36,17 @@ while (true) {
 
 // ── 2. Update and reopen ─────────────────────────────────────────────────────
 
+// @windows the updater started this script in a console already
+const progress = process.platform === 'darwin' ? new ProgressWindow() : null
+progress?.open(`Updating ${name}`)
+
 // npm 12 fetches the app from git only when allowed. Not with `root`: npm 11 refuses it then, for a global install
 const isGit = !(spec === name || spec.startsWith(`${name}@`))
-const { status } = spawnSync(`npm i -g ${spec} ${isGit ? '--allow-git=all' : ''} --loglevel=http`, { shell: true, stdio: 'inherit' })
-if (status !== 0) await sleep(5_000) // leaves npm's error readable before the window closes
+progress?.write(`Updating ${name}${values.reopen ? ', it will reopen when done' : ''}. This window closes by itself.\n\n`)
+const { status } = spawnSync(`npm i -g ${spec} ${isGit ? '--allow-git=all' : ''} --loglevel=http`, { shell: true, stdio: progress?.stdio ?? 'inherit' })
+if (status === 0) progress?.closeOnExit()
+else if (progress) progress.write(`\nThe update failed${values.reopen ? `, so ${name} reopens as it was` : ''}. Press Enter to close this window.\n`)
+else await sleep(5_000) // leaves npm's error readable before the window closes
 
 // Reopen even after a failed update: the running copy, as a failed install from npx leaves no global one
 if (values.reopen) {
