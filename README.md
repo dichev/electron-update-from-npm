@@ -85,11 +85,13 @@ await updater.install(update.spec) // close, npm i -g with its progress in a ter
                                    // your package.json `bin` (the old version if it failed); without an argument,
                                    // installs what the last check found
 
-updater.createShortcuts({ // Start Menu + Desktop on Windows, ~/Applications on macOS; once per npm i -g, none under npx
+updater.createShortcuts({ // Start Menu + Desktop on Windows, your app's own bundle in ~/Applications on macOS (then restarts
+                          // the app from it); once per npm i -g, none under npx
   name,                 // shortcut name (default: app.getName()); a repo checkout gets "<name> (local)"
   appId,                // reverse-DNS app id (default: com.electron.<package name>)
   description,          // Windows tooltip
   icon,                 // a PNG, absolute or relative to your app folder (default: Electron's icon)
+  schemes,              // macOS: links that open your app, e.g. ['my-app'] for my-app://… (default: none)
 })                      // never throws: a failed write is logged, and retried on the next launch
 
 await updater.prompt({ offerInstall: false })        // optional: a native "Update now / Later" dialog instead of your own UI;
@@ -97,7 +99,18 @@ await updater.prompt({ offerInstall: false })        // optional: a native "Upda
 
 updater.launchMode      // 'npm-global' | 'npx-temp' | 'npm-start' (repo checkout) | 'npm-dev' (with { dev: true })
                         // without electron: launchMode(dir) from 'electron-update-from-npm/launch-mode'
+updater.inBundle        // macOS: true when running from that bundle; otherwise the Dock shows Electron's icon,
+                        // unless you set yours with app.dock?.setIcon(icon)
+                        // in the bundle, app.getAppPath() is a link: fs.realpathSync() gives the real folder
+
+launcher(appDir, electron) // from 'electron-update-from-npm/launcher', for your bin: the Electron to start your app with
+                           // (the bundle's on macOS once there is one, else the one you pass)
 ```
+
+## macOS specifics
+
+- **Your app in the Dock, not Electron**: the shortcut is a copy of Electron with your app's name and icon. When started from a terminal, your app restarts into that copy. To avoid the restart, start it [like this example](example/shortcuts/bin.js).
+- **Links that open your app**: links like `my-app://…` can open your app too, [like in this example](example/shortcuts/main.js).
 
 ## Dependencies and bundling
 
