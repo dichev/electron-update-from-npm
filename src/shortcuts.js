@@ -1,26 +1,31 @@
 // Launcher shortcuts for an `npm i -g` install: @windows Start Menu + Desktop .lnk files, @macOS an ~/Applications bundle.
 // Written from the app rather than a postinstall: npm runs no uninstall hooks anyway, and plain node has no shortcut API.
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { app, nativeImage, shell } from 'electron'
 import { LAUNCH_MODES } from './launch-mode.js'
+import { applicationsDir, electronBinary, electronVersion, isCurrent } from './lib/mac/bundle.js'
 import { pngAt, toIco, toIcns } from './lib/icons.js'
 
-export function writeShortcuts(mode, packageName, { appId = `com.electron.${packageName}`, name = app.getName(), description = '', icon } = {}) {
+export function writeShortcuts(mode, appPath, packageName, { appId = `com.electron.${packageName}`, name = app.getName(), description = '', icon } = {}) {
   // An installed package and a repo checkout get their own shortcuts, so both stay launchable
   const shortcut = mode === LAUNCH_MODES.NPM_START || mode === LAUNCH_MODES.NPM_DEV ? { id: `${appId}.local`, name: `${name} (local)`, description } : { id: appId, name, description }
   if (process.platform === 'win32') app.setAppUserModelId(shortcut.id) // shared by the process and its shortcuts, so a pinned taskbar icon groups with the window
   if (mode === LAUNCH_MODES.NPX_TEMP || mode === LAUNCH_MODES.NPM_DEV) return // an npx cache dir is deleted later, and dev shouldn't touch the user's shortcuts
 
-  const os = process.platform === 'win32' ? new WindowsLinks(shortcut) : process.platform === 'darwin' ? new MacBundle(shortcut) : null
+  const os = process.platform === 'win32' ? new WindowsLinks(shortcut, appPath) : process.platform === 'darwin' ? new MacBundle(shortcut, appPath, mode) : null
   if (!os) return
 
+  if (os.relaunch?.()) return // @macOS an outdated bundle is left first, as it can't be replaced under the app running from it
+
   // A new install or update (npm recreates the package dir, so its birth time identifies it) writes them all; after that, only a change to
-  // what they contain (a moved checkout, new options or logo, a new PATH on macOS) re-points the ones still there, so a deleted one stays deleted.
-  const iconPath  = icon && resolve(app.getAppPath(), icon)
-  const install   = fs.statSync(app.getAppPath()).birthtimeMs
-  const content   = JSON.stringify([app.getAppPath(), process.execPath, shortcut, iconPath, iconPath && fs.statSync(iconPath, { throwIfNoEntry: false })?.mtimeMs, process.platform === 'darwin' && process.env.PATH])
+  // what they contain (a moved checkout, new options or logo, os.inputs) re-points the ones still there, so a deleted one stays deleted.
+  const iconPath  = icon && resolve(appPath, icon)
+  const install   = fs.statSync(appPath).birthtimeMs
+  const content   = JSON.stringify([appPath, shortcut, iconPath, iconPath && fs.statSync(iconPath, { throwIfNoEntry: false })?.mtimeMs, os.inputs])
   const stateFile = join(app.getPath('userData'), 'electron-update-from-npm.json')
   const state     = readJson(stateFile)
   const due       = os.paths().filter(path => state[path]?.install !== install || (state[path].content !== content && fs.existsSync(path)))
@@ -33,6 +38,7 @@ export function writeShortcuts(mode, packageName, { appId = `com.electron.${pack
   }
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
   fs.writeFileSync(stateFile, JSON.stringify(state))
+  os.relaunch?.() // @macOS into the bundle just written
   if (failed) throw failed
 }
 
@@ -51,7 +57,11 @@ function loadIcon(path) {
 
 class WindowsLinks { // @windows
   #ico
-  constructor(shortcut) { this.shortcut = shortcut }
+  inputs = [process.execPath]
+  constructor(shortcut, appPath) {
+    this.shortcut = shortcut
+    this.appPath = appPath
+  }
 
   paths() {
     return [join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs'), app.getPath('desktop')].map(dir => join(dir, `${this.shortcut.name}.lnk`))
@@ -60,8 +70,8 @@ class WindowsLinks { // @windows
   write(path) {
     const written = shell.writeShortcutLink(path, 'create', { // 'create' overwrites an existing one
       target:         process.execPath,
-      args:           `"${app.getAppPath()}"`,
-      cwd:            app.getAppPath(), // else Explorer starts the app in System32
+      args:           `"${this.appPath}"`,
+      cwd:            this.appPath, // else Explorer starts the app in System32
       description:    this.shortcut.description,
       icon:           this.shortcut.icon ? this.#ico ??= this.#writeIco() : process.execPath,
       iconIndex:      0,
@@ -84,42 +94,69 @@ class WindowsLinks { // @windows
 }
 
 
-// A stub bundle handing off to npm's Electron.app, not a renamed copy of it: editing Electron's plist breaks its signature.
-// Finder launches get a bare PATH, so the stub passes on this launch's (the update needs npm and node, the app maybe more).
+// npm's Electron.app copied (an APFS clone, taking no space) under the app's name, id and icon, and linked to the app.
+// Editing the copy keeps its signature valid: Electron's ad-hoc one covers neither the plist nor the resources.
 class MacBundle { // @macOS
-  constructor(shortcut) { this.shortcut = shortcut }
+  constructor(shortcut, appPath, mode) {
+    this.shortcut = shortcut
+    this.appPath = appPath
+    this.mode = mode
+    this.path = join(applicationsDir(), `${shortcut.name}.app`)
+    // npm's Electron, which isn't the one running once the app runs from its bundle
+    this.electron = join(createRequire(join(appPath, 'package.json')).resolve('electron/package.json'), '../dist/Electron.app')
+  }
 
-  paths() { return [join(app.getPath('home'), 'Applications', `${this.shortcut.name}.app`)] }
+  paths() { return [this.path] }
 
+  get inputs() { return [this.electron, electronVersion(this.electron), process.env.PATH] }
+
+  get current() { return isCurrent(this.path, this.appPath, this.electron) }
+
+  get inside() {
+    return fs.existsSync(this.path) && fs.realpathSync(process.execPath).startsWith(`${fs.realpathSync(this.path)}/`)
+  }
+
+  // Onto the Electron the app should run on: its bundle's, or npm's once an update has left the bundle's outdated, as the
+  // Electron in a bundle can't be replaced under the app running from it. A checkout stays in the terminal that started it
+  relaunch() {
+    const leaving = !this.current
+    const electron = electronBinary(leaving ? this.electron : this.path)
+    if (fs.realpathSync(electron) === fs.realpathSync(process.execPath)) return false
+    if (leaving ? !this.inside : this.mode !== LAUNCH_MODES.NPM_GLOBAL) return false
+    app.relaunch({ execPath: electron, args: leaving ? [this.appPath, ...process.argv.slice(1)] : process.argv.slice(1) })
+    app.exit()
+    return true
+  }
+
+  // Built beside the one there and swapped in whole, so a failed build leaves that one as it was
   write(path) {
-    const electronApp = join(process.execPath, '../../..')
-    const quote = s => `'${s.replaceAll("'", `'\\''`)}'`
-    fs.mkdirSync(join(path, 'Contents/MacOS'), { recursive: true })
-    fs.mkdirSync(join(path, 'Contents/Resources'), { recursive: true })
-    const icns = join(path, 'Contents/Resources/icon.icns')
-    if (this.shortcut.icon) fs.writeFileSync(icns, toIcns({
-      ic08: pngAt(this.shortcut.icon, 256),
-      ic09: pngAt(this.shortcut.icon, 512)
+    if (this.inside || this.current) return this.#brand(path)
+    const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (spawnSync('pgrep', ['-f', `^${escaped}/Contents/`]).status === 0) throw new Error(`${this.shortcut.name} is running from ${path}`)
+    const [next, old] = [`${path}.new`, `${path}.old`]
+    for (const leftover of [next, old]) fs.rmSync(leftover, { recursive: true, force: true })
+    fs.mkdirSync(join(path, '..'), { recursive: true })
+    execFileSync('cp', ['-cR', this.electron, next])
+    fs.symlinkSync(this.appPath, join(next, 'Contents/Resources/app'))
+    this.#brand(next)
+    if (fs.existsSync(path)) fs.renameSync(path, old)
+    fs.renameSync(next, path)
+    fs.rmSync(old, { recursive: true, force: true })
+  }
+
+  // Finder launches get a bare PATH, so the plist passes on this launch's (the update needs npm and node, the app maybe more)
+  #brand(bundle) {
+    const { name, id, icon } = this.shortcut
+    const set = (key, value) => execFileSync('plutil', ['-replace', key, '-string', value, join(bundle, 'Contents/Info.plist')])
+    if (icon) fs.writeFileSync(join(bundle, 'Contents/Resources/icon.icns'), toIcns({
+      ic08: pngAt(icon, 256),
+      ic09: pngAt(icon, 512)
     }))
-    else fs.copyFileSync(join(electronApp, 'Contents/Resources/electron.icns'), icns)
-    fs.writeFileSync(join(path, 'Contents/MacOS/launch'), [
-      '#!/bin/sh',
-      `exec open -n ${quote(electronApp)} --env ${quote(`PATH=${process.env.PATH}`)} --args ${quote(app.getAppPath())}`,
-      '',
-    ].join('\n'), { mode: 0o755 })
-    // LSUIElement keeps the stub itself out of the Dock, next to Electron's icon
-    fs.writeFileSync(join(path, 'Contents/Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>${this.shortcut.name}</string>
-  <key>CFBundleIdentifier</key><string>${this.shortcut.id}</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleExecutable</key><string>launch</string>
-  <key>CFBundleIconFile</key><string>icon</string>
-  <key>LSUIElement</key><true/>
-</dict>
-</plist>
-`)
+    set('CFBundleName', name)
+    set('CFBundleDisplayName', name)
+    set('CFBundleIdentifier', id)
+    set('CFBundleIconFile', icon ? 'icon.icns' : 'electron.icns')
+    set('LSEnvironment.PATH', process.env.PATH)
+    fs.utimesSync(bundle, new Date(), new Date()) // else the Dock and Finder keep the icon and name they read from it before
   }
 }

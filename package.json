@@ -20,6 +20,10 @@
     "./launch-mode": {
       "types": "./types/launch-mode.d.ts",
       "default": "./src/launch-mode.js"
+    },
+    "./launcher": {
+      "types": "./types/launcher.d.ts",
+      "default": "./src/launcher.js"
     }
   },
   "types": "./types/index.d.ts",
@@ -30,7 +34,7 @@
   ],
   "scripts": {
     "example:prompt": "electron example/prompt",
-    "example:shortcuts": "electron example/shortcuts",
+    "example:shortcuts": "node example/shortcuts/bin.js",
     "test": "vitest run",
     "publish:patch": "npm whoami && npm test && npm version patch && npm publish && git push --follow-tags"
   },

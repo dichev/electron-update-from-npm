@@ -9,8 +9,9 @@ const updater = new NpmUpdater(pkg)
 updater.createShortcuts({ name: 'Shortcuts Example', icon: 'icon.png' })
 
 app.whenReady().then(() => {
-  const win = new BrowserWindow({ width: 640, height: 200, icon: join(import.meta.dirname, 'icon.png') })
+  const win = new BrowserWindow({ width: 640, height: 240, icon: join(import.meta.dirname, 'icon.png') })
   win.loadURL(`data:text/html,${encodeURIComponent(`<body style="font: 14px system-ui; padding: 0 16px">
     <p>Launch mode: <b>${updater.launchMode}</b></p>
+    <p>In its own bundle (macOS): <b>${updater.inBundle}</b></p>
     <p>userData: <code>${app.getPath('userData')}</code></p>`)}`)
 })

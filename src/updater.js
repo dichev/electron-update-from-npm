@@ -2,12 +2,14 @@
 // it; an npx run is offered the global install instead. A checkout only checks in `dev`, to debug the flow.
 import { exec, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import fs from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app, clipboard, dialog } from 'electron'
 import semver from 'semver'
 import { LAUNCH_MODES, launchMode } from './launch-mode.js'
+import { linksTo } from './lib/mac/bundle.js'
 import { writeShortcuts } from './shortcuts.js'
 
 const UPDATE_SCRIPT = join(import.meta.dirname, '../bin/update.js')
@@ -19,6 +21,7 @@ const PROBLEM_FIXES = {
 
 export class NpmUpdater {
   #pkg
+  #appPath
   #mode
   #source
   #checking     = null
@@ -29,7 +32,8 @@ export class NpmUpdater {
   constructor(pkg, { source, dev = false } = {}) {
     if (!pkg?.name || !pkg.version) throw new TypeError("new NpmUpdater(pkg): pkg is your app's package.json, with its name and version")
     this.#pkg = pkg
-    this.#mode = launchMode(app.getAppPath(), { dev })
+    this.#appPath = fs.realpathSync(app.getAppPath()) // @macOS the app's bundle reaches it over a link (shortcuts.js)
+    this.#mode = launchMode(this.#appPath, { dev })
     this.#source = source
   }
 
@@ -37,11 +41,16 @@ export class NpmUpdater {
     return this.#mode
   }
 
+  // @macOS whether the app runs from its own bundle, so the Dock shows it and not Electron
+  get inBundle() {
+    return process.platform === 'darwin' && linksTo(join(process.execPath, '../../..'), this.#appPath)
+  }
+
   // Call before any window is created, so the window picks up the app id.
   // Never throws: a missing launcher isn't worth failing the app's startup over, and the next launch retries.
   createShortcuts(options) {
     try {
-      writeShortcuts(this.#mode, this.#pkg.name, options)
+      writeShortcuts(this.#mode, this.#appPath, this.#pkg.name, options)
     } catch (err) {
       console.warn('[electron-update-from-npm] shortcuts failed:', err.message)
     }
@@ -78,7 +87,7 @@ export class NpmUpdater {
     const bin = binPath(this.#pkg)
     // Dev isn't reopened: its renderer usually lives on a dev server, which dies with the app.
     // A failed install reopens this copy: under npx there's no global one to fall back on
-    const reopen = this.#mode !== LAUNCH_MODES.NPM_DEV && bin ? ['--reopen', bin, '--current', app.getAppPath()] : []
+    const reopen = this.#mode !== LAUNCH_MODES.NPM_DEV && bin ? ['--reopen', bin, '--current', this.#appPath] : []
     const args = [UPDATE_SCRIPT, process.pid, this.#pkg.name, spec, ...reopen].map(String)
     // The system node, not our electron.exe: npm can't replace the package while anything runs inside it.
     // @windows `start` opens a console showing the progress; its title needs a space, or node leaves it unquoted and `start` runs it

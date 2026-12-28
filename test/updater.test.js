@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('electron', () => ({ app: mocks.app, dialog: mocks.dialog, clipboard: mocks.clipboard }))
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn, exec: mocks.exec, execFile: mocks.execFile }))
+// The app paths here are made up
+vi.mock('node:fs', async original => ({ default: { ...(await original()).default, realpathSync: path => path } }))
 
 import { EventEmitter } from 'node:events'
 import { join } from 'node:path'

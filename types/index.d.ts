@@ -62,7 +62,9 @@ export class NpmUpdater {
   constructor(pkg: AppPackage, options?: NpmUpdaterOptions)
   /** How the app was launched: `npm-global`, `npx-temp`, `npm-start` (a repo checkout), or `npm-dev` (with `dev`). */
   readonly launchMode: LaunchMode
-  /** Writes @windows Start Menu + Desktop shortcuts and @macOS an ~/Applications launcher, for an `npm i -g` install, on the first launch after each install or update; later launches only re-point the ones still there, and only if their target, options or icon changed. Call before any window is created. Never throws: a failed write is logged and retried on the next launch. */
+  /** @macOS Whether the app runs from its own bundle, so the Dock has its name and icon already; false on npm's Electron.app, where setting `app.dock`'s icon hides Electron's, and on any other OS. */
+  readonly inBundle: boolean
+  /** Writes @windows Start Menu + Desktop shortcuts and @macOS the app's own bundle in ~/Applications, for an `npm i -g` install, on the first launch after each install or update; later launches only re-point the ones still there, and only if their target, options or icon changed. @macOS it then restarts the app from its bundle, so the Dock shows the app rather than Electron, and nothing after the call runs in the launch it ends. Call before any window is created. Never throws: a failed write is logged and retried on the next launch. */
   createShortcuts(options?: ShortcutOptions): void
   /** Asks for a newer version; calls made while a check is running share it. Under npx, resolves to an `InstallOffer` at once. Resolves to null when up to date, from a repo checkout, or on a passing failure (keeping an update already found). */
   check(): Promise<Update | InstallOffer | UpdateProblem | null>
