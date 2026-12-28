@@ -55,6 +55,9 @@ function loadIcon(path) {
 }
 
 
+// @windows: those it shows icons at, on displays scaled from 100% to 200%. It scales a missing one itself, with jagged edges
+const ICO_SIZES = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256]
+
 class WindowsLinks { // @windows
   #ico
   inputs = [process.execPath]
@@ -83,7 +86,7 @@ class WindowsLinks { // @windows
   // Kept in userData: the package dir is replaced on every update, and the shortcuts outlive it.
   // Named by content, as Explorer caches icons by path: a new logo needs a new file to show.
   #writeIco() {
-    const ico  = toIco(pngAt(this.shortcut.icon, 256))
+    const ico  = toIco(Object.fromEntries(ICO_SIZES.map(size => [size, pngAt(this.shortcut.icon, size)])))
     const dir  = join(app.getPath('userData'), 'shortcut-icons', this.shortcut.id)
     const name = `${createHash('sha1').update(ico).digest('hex').slice(0, 8)}.ico`
     fs.mkdirSync(dir, { recursive: true })

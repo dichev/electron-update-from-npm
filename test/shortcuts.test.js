@@ -149,11 +149,17 @@ describe('createShortcuts', () => {
       expect(mocks.nativeImage.createFromPath).toHaveBeenCalledWith(join(mocks.dirs.app, 'build/icon.png'))
       const [ico] = icos()
       expect(icons()).toEqual([[ico, 0], [ico, 0]])
-      const file = fs.readFileSync(ico)
-      expect([0, 2, 4].map(at => file.readUInt16LE(at))).toEqual([0, 1, 1]) // ICONDIR: reserved, icon type, one image
-      expect([file[6], file[7], file.readUInt16LE(10), file.readUInt16LE(12)]).toEqual([0, 0, 1, 32]) // 256×256, planes, bpp
-      expect([file.readUInt32LE(14), file.readUInt32LE(18)]).toEqual([7, 22]) // PNG length and offset
-      expect(file.subarray(22).toString()).toBe('icon256')
+    })
+
+    it('puts the PNG into the .ico at every size Windows shows, which would scale a missing one with jagged edges', async () => {
+      await launch({ name: 'My App', icon: 'icon.png' })
+      const file  = fs.readFileSync(icos()[0])
+      const sizes = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256]
+      expect([0, 2, 4].map(at => file.readUInt16LE(at))).toEqual([0, 1, sizes.length]) // ICONDIR: reserved, icon type, images
+      const entries = sizes.map((_, i) => file.subarray(6 + 16 * i, 22 + 16 * i))
+      expect(entries.map(entry => [entry[0] || 256, entry[1] || 256, entry.readUInt16LE(4), entry.readUInt16LE(6)])).toEqual(sizes.map(size => [size, size, 1, 32])) // width, height, planes, bpp
+      const pngs = entries.map(entry => file.subarray(entry.readUInt32LE(12), entry.readUInt32LE(12) + entry.readUInt32LE(8)).toString())
+      expect(pngs).toEqual(sizes.map(size => `icon${size}`))
     })
 
     it('writes a new logo to a new .ico, as Explorer caches icons by path, and removes the old one', async () => {
@@ -165,7 +171,7 @@ describe('createShortcuts', () => {
       expect(icos()).toHaveLength(1)
       expect(ico).not.toBe(old)
       expect(icons()).toEqual([[ico, 0], [ico, 0]])
-      expect(fs.readFileSync(ico).subarray(22).toString()).toBe('logo256')
+      expect(fs.readFileSync(ico).toString('latin1')).toContain('logo256')
     })
 
     it("keeps Electron's icon without the option", async () => {

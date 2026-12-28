@@ -1,16 +1,24 @@
 // Icon files from a nativeImage, with PNG entries
 export const pngAt = (image, size) => image.resize({ width: size, height: size, quality: 'best' }).toPNG()
 
-// ICONDIR (reserved, type 1, one image) + ICONDIRENTRY (size 0 = 256, planes 1, 32 bpp, byte length, offset 22), then the PNG
-export function toIco(png) {
-  const head = Buffer.alloc(22)
+// ICONDIR (reserved, type 1, count) + an ICONDIRENTRY per image (width and height with 0 = 256, planes 1, 32 bpp, byte length, offset),
+// then the PNGs
+export function toIco(images) {
+  const pngs = Object.values(images)
+  const head = Buffer.alloc(6 + 16 * pngs.length)
   head.writeUInt16LE(1, 2)
-  head.writeUInt16LE(1, 4)
-  head.writeUInt16LE(1, 10)
-  head.writeUInt16LE(32, 12)
-  head.writeUInt32LE(png.length, 14)
-  head.writeUInt32LE(22, 18)
-  return Buffer.concat([head, png])
+  head.writeUInt16LE(pngs.length, 4)
+  let offset = head.length
+  Object.entries(images).forEach(([size, png], i) => {
+    const entry = 6 + 16 * i
+    head[entry] = head[entry + 1] = size % 256
+    head.writeUInt16LE(1, entry + 4)
+    head.writeUInt16LE(32, entry + 6)
+    head.writeUInt32LE(png.length, entry + 8)
+    head.writeUInt32LE(offset, entry + 12)
+    offset += png.length
+  })
+  return Buffer.concat([head, ...pngs])
 }
 
 // 'icns' + total length, then per image its type + length (both big-endian, lengths including the 8-byte headers)
