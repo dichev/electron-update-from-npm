@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { ProgressWindow } from './mac/progress-window.js'
+import { ProgressWindow } from '../src/macos/progress-window.js'
 
 
 // ── 1. CLI, then wait for the app to exit ────────────────────────────────────

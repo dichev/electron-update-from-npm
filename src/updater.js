@@ -9,8 +9,9 @@ import { promisify } from 'node:util'
 import { app, clipboard, dialog } from 'electron'
 import semver from 'semver'
 import { LAUNCH_MODES, launchMode } from './launch-mode.js'
-import { linksTo } from './lib/mac/bundle.js'
+import { inBundle } from './macos/bundle.js'
 import { writeShortcuts } from './shortcuts.js'
+import { inConsole } from './windows/update-console.js'
 
 const UPDATE_SCRIPT = join(import.meta.dirname, '../bin/update.js')
 const PROBLEM_FIXES = {
@@ -32,7 +33,7 @@ export class NpmUpdater {
   constructor(pkg, { source, dev = false } = {}) {
     if (!pkg?.name || !pkg.version) throw new TypeError("new NpmUpdater(pkg): pkg is your app's package.json, with its name and version")
     this.#pkg = pkg
-    this.#appPath = fs.realpathSync(app.getAppPath()) // @macOS the app's bundle reaches it over a link (shortcuts.js)
+    this.#appPath = fs.realpathSync(app.getAppPath()) // @macOS the app's bundle reaches it over a link (macos/shortcuts.js)
     this.#mode = launchMode(this.#appPath, { dev })
     this.#source = source
   }
@@ -43,7 +44,7 @@ export class NpmUpdater {
 
   // @macOS whether the app runs from its own bundle, so the Dock shows it and not Electron
   get inBundle() {
-    return process.platform === 'darwin' && linksTo(join(process.execPath, '../../..'), this.#appPath)
+    return process.platform === 'darwin' && inBundle(this.#appPath)
   }
 
   // Call before any window is created, so the window picks up the app id.
@@ -90,8 +91,8 @@ export class NpmUpdater {
     const reopen = this.#mode !== LAUNCH_MODES.NPM_DEV && bin ? ['--reopen', bin, '--current', this.#appPath] : []
     const args = [UPDATE_SCRIPT, process.pid, this.#pkg.name, spec, ...reopen].map(String)
     // The system node, not our electron.exe: npm can't replace the package while anything runs inside it.
-    // @windows `start` opens a console showing the progress; its title needs a space, or node leaves it unquoted and `start` runs it
-    const [command, commandArgs] = process.platform === 'win32' ? ['cmd', ['/c', 'start', `Updating ${app.getName()}`, 'node', ...args]] : ['node', args]
+    // @windows in a console showing the progress; @macOS the script opens a window for it itself
+    const [command, commandArgs] = process.platform === 'win32' ? inConsole(`Updating ${app.getName()}`, 'node', args) : ['node', args]
     const updating = spawn(command, commandArgs, { detached: true, stdio: ['ignore', 'inherit', 'inherit'], cwd: homedir() })
     try {
       await once(updating, 'spawn')
