@@ -36,7 +36,8 @@
     "example:prompt": "electron example/prompt",
     "example:shortcuts": "node example/shortcuts/bin.js",
     "test": "vitest run",
-    "publish:patch": "npm whoami && npm test && npm version patch && npm publish && git push --follow-tags"
+    "publish:patch": "npm whoami && npm test && npm version patch && npm publish && git push --follow-tags",
+    "publish:minor": "npm whoami && npm test && npm version minor && npm publish && git push --follow-tags"
   },
   "dependencies": {
     "hosted-git-info": "^9.0.3",
