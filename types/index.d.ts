@@ -51,6 +51,8 @@ export interface ShortcutOptions {
   description?: string
   /** A PNG for the shortcuts' icon, absolute or relative to the app folder; converted to an .ico (kept in userData) and an .icns. Default: Electron's icon. */
   icon?: string
+  /** @macOS The URL schemes of the app's links, like `my-app` for `my-app://…`, which the bundle declares: only a bundle can own one. Running from it (`inBundle`), the app claims one with `app.setAsDefaultProtocolClient(scheme)` and gets its links as `open-url` events. Default: none. */
+  schemes?: string[]
 }
 
 export interface PromptOptions {

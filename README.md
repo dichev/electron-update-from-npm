@@ -91,6 +91,7 @@ updater.createShortcuts({ // Start Menu + Desktop on Windows, your app's own bun
   appId,                // reverse-DNS app id (default: com.electron.<package name>)
   description,          // Windows tooltip
   icon,                 // a PNG, absolute or relative to your app folder (default: Electron's icon)
+  schemes,              // macOS: links that open your app, e.g. ['my-app'] for my-app://… (default: none)
 })                      // never throws: a failed write is logged, and retried on the next launch
 
 await updater.prompt({ offerInstall: false })        // optional: a native "Update now / Later" dialog instead of your own UI;
@@ -109,6 +110,7 @@ launcher(appDir, electron) // from 'electron-update-from-npm/launcher', for your
 ## macOS specifics
 
 - **Your app in the Dock, not Electron**: the shortcut is a copy of Electron with your app's name and icon. When started from a terminal, your app restarts into that copy. To avoid the restart, start it [like this example](example/shortcuts/bin.js).
+- **Links that open your app**: links like `my-app://…` can open your app too, [like in this example](example/shortcuts/main.js).
 
 ## Dependencies and bundling
 

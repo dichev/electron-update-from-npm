@@ -226,6 +226,11 @@ describe.runIf(platform === 'darwin')('the @macOS bundle', () => {
     expect(plist('CFBundleName', npm())).toBe('Electron')
   })
 
+  it("declares the schemes of the app's links, which only a bundle can own", async () => {
+    await launch({ appId: 'com.example.my-app', name: 'My App', schemes: ['my-app'] })
+    expect(plist('CFBundleURLTypes.0.CFBundleURLSchemes.0')).toBe('my-app')
+  })
+
   it('moves the app into its bundle, with the arguments it was started with', async () => {
     await launch()
     expect(mocks.app.relaunch).toHaveBeenCalledWith({ execPath: electron(), args: process.argv.slice(1) })

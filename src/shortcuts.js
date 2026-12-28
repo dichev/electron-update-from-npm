@@ -10,9 +10,9 @@ import { LAUNCH_MODES } from './launch-mode.js'
 import { applicationsDir, electronBinary, electronVersion, isCurrent } from './lib/mac/bundle.js'
 import { pngAt, toIco, toIcns } from './lib/icons.js'
 
-export function writeShortcuts(mode, appPath, packageName, { appId = `com.electron.${packageName}`, name = app.getName(), description = '', icon } = {}) {
+export function writeShortcuts(mode, appPath, packageName, { appId = `com.electron.${packageName}`, name = app.getName(), description = '', icon, schemes = [] } = {}) {
   // An installed package and a repo checkout get their own shortcuts, so both stay launchable
-  const shortcut = mode === LAUNCH_MODES.NPM_START || mode === LAUNCH_MODES.NPM_DEV ? { id: `${appId}.local`, name: `${name} (local)`, description } : { id: appId, name, description }
+  const shortcut = mode === LAUNCH_MODES.NPM_START || mode === LAUNCH_MODES.NPM_DEV ? { id: `${appId}.local`, name: `${name} (local)`, description, schemes } : { id: appId, name, description, schemes }
   if (process.platform === 'win32') app.setAppUserModelId(shortcut.id) // shared by the process and its shortcuts, so a pinned taskbar icon groups with the window
   if (mode === LAUNCH_MODES.NPX_TEMP || mode === LAUNCH_MODES.NPM_DEV) return // an npx cache dir is deleted later, and dev shouldn't touch the user's shortcuts
 
@@ -146,8 +146,8 @@ class MacBundle { // @macOS
 
   // Finder launches get a bare PATH, so the plist passes on this launch's (the update needs npm and node, the app maybe more)
   #brand(bundle) {
-    const { name, id, icon } = this.shortcut
-    const set = (key, value) => execFileSync('plutil', ['-replace', key, '-string', value, join(bundle, 'Contents/Info.plist')])
+    const { name, id, icon, schemes } = this.shortcut
+    const set = (key, value, type = 'string') => execFileSync('plutil', ['-replace', key, `-${type}`, value, join(bundle, 'Contents/Info.plist')])
     if (icon) fs.writeFileSync(join(bundle, 'Contents/Resources/icon.icns'), toIcns({
       ic08: pngAt(icon, 256),
       ic09: pngAt(icon, 512)
@@ -157,6 +157,7 @@ class MacBundle { // @macOS
     set('CFBundleIdentifier', id)
     set('CFBundleIconFile', icon ? 'icon.icns' : 'electron.icns')
     set('LSEnvironment.PATH', process.env.PATH)
+    set('CFBundleURLTypes', JSON.stringify([{ CFBundleURLName: name, CFBundleURLSchemes: schemes }]), 'json')
     fs.utimesSync(bundle, new Date(), new Date()) // else the Dock and Finder keep the icon and name they read from it before
   }
 }
