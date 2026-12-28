@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
+import { takeClaim } from '../src/linux/update-terminal.js'
 import { ProgressWindow } from '../src/macos/progress-window.js'
 
 
@@ -15,14 +16,20 @@ const { values, positionals: [pid, name, spec] } = parseArgs({
   options: {
     'reopen':  { type: 'string' },
     'current': { type: 'string' },
+    'claim':   { type: 'string' },
     'help':    { type: 'boolean', short: 'h' },
   },
 })
 
 if (values.help || !spec) {
-  console.error('Usage: node update.js <pid> <package> <spec: name@version or github:owner/repo#tag> [--reopen <bin path inside the package> --current <running package dir>]')
+  console.error('Usage: node update.js <pid> <package> <spec: name@version or github:owner/repo#tag> [--reopen <bin path inside the package> --current <running package dir>] [--claim <path>]')
   process.exit(1)
 }
+
+// @linux a terminal that closes or crashes must not end this script too, or the app would never reopen
+if (process.platform === 'linux') process.on('SIGHUP', () => {})
+// @linux the app took the claim when this terminal was slow to open, and runs the update without it
+if (values.claim && !takeClaim(values.claim)) process.exit()
 
 while (true) {
   try {
@@ -36,7 +43,7 @@ while (true) {
 
 // ── 2. Update and reopen ─────────────────────────────────────────────────────
 
-// @windows the updater started this script in a console already
+// @windows and @linux the updater started this script in a console or terminal already
 const progress = process.platform === 'darwin' ? new ProgressWindow() : null
 progress?.open(`Updating ${name}`)
 

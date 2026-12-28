@@ -1,13 +1,13 @@
 // createShortcuts() writes launchers on the first launch of each install or update, then only when what they contain changes.
 // These tests pin when shortcuts are written, that a deleted one stays deleted until the next install, which name
 // and app id each kind of launch gets, that a failed write is retried rather than thrown, and the icon conversion.
-// They run the @windows flavour on any OS; the @macOS bundle's only on macOS, as it is built with the system's own tools,
-// from a stand-in for npm's Electron.app.
+// They run the @windows and @linux flavours on any OS; the @macOS bundle's only on macOS, as it is built with the system's
+// own tools, from a stand-in for npm's Electron.app.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   dirs: {}, // set per test
-  app: { getAppPath: () => mocks.dirs.app, getPath: name => mocks.dirs[name], getName: () => 'my-app', setAppUserModelId: vi.fn(), relaunch: vi.fn(), exit: vi.fn() },
+  app: { getAppPath: () => mocks.dirs.app, getPath: name => mocks.dirs[name], getName: () => 'my-app', setAppUserModelId: vi.fn(), setDesktopName: vi.fn(), relaunch: vi.fn(), exit: vi.fn() },
   shell: { writeShortcutLink: vi.fn() },
   // A fake image whose PNG bytes name the file and the size it was resized to, e.g. 'icon256'
   nativeImage: { createFromPath: vi.fn(path => ({ isEmpty: () => path.endsWith('missing.png'), resize: ({ width }) => ({ toPNG: () => Buffer.from(`${path.match(/(\w+)\.png$/)[1]}${width}`) }) })) },
@@ -28,9 +28,9 @@ function installAt(...segments) {
   fs.mkdirSync(mocks.dirs.app, { recursive: true })
 }
 
-async function launch(options = { appId: 'com.example.my-app', name: 'My App' }, updaterOptions) {
+async function launch(options = { appId: 'com.example.my-app', name: 'My App' }, updaterOptions, bin) {
   const { NpmUpdater } = await import('../src/updater.js')
-  new NpmUpdater({ name: 'my-app', version: '1.0.0' }, updaterOptions).createShortcuts(options)
+  new NpmUpdater({ name: 'my-app', version: '1.0.0', bin }, updaterOptions).createShortcuts(options)
 }
 
 // Makes the next launch look like the first one after an update: the stored birth times are an older install's
@@ -188,6 +188,88 @@ describe('createShortcuts', () => {
       expect(icons()).toEqual([[process.execPath, 0], [process.execPath, 0]])
       warn.mockRestore()
     })
+  })
+})
+
+describe('the @linux applications menu entry', () => {
+  const file  = (id = 'com.example.my-app') => join(mocks.dirs.home, '.local/share/applications', `${id}.desktop`)
+  const entry = id => Object.fromEntries(fs.readFileSync(file(id), 'utf8').trim().split('\n').slice(1).map(line => line.split(/=(.*)/s).slice(0, 2)))
+
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    Object.defineProperty(process, 'execPath', { value: '/opt/my-app/electron' })
+    vi.stubEnv('PATH', '/opt/node/bin:/opt/bin') // with no node there, so its name stands in for its path
+    vi.stubEnv('XDG_DATA_HOME', '')
+  })
+
+  it("adds the app to the menu, started with this launch's PATH, and names its windows after the entry", async () => {
+    await launch()
+    expect(fs.readFileSync(file(), 'utf8')).toMatch(/^\[Desktop Entry]\n/)
+    expect(Object.keys(entry())).toEqual(['Type', 'Name', 'Exec', 'StartupWMClass', 'Terminal'])
+    expect(entry()).toMatchObject({ Type: 'Application', Name: 'My App', StartupWMClass: 'my-app', Terminal: 'false' })
+    expect(entry().Exec).toMatch(/^env PATH=\/opt\/node\/bin:\/opt\/bin \/opt\/my-app\/electron .*my-app"? %U$/)
+    expect(mocks.app.setDesktopName).toHaveBeenCalledWith('com.example.my-app.desktop')
+  })
+
+  it("starts the app through its bin, as that may pass Electron switches the app can't start without", async () => {
+    await launch(undefined, undefined, { 'my-app': 'bin/my-app.mjs' })
+    expect(entry().Exec).toMatch(/^env PATH=\/opt\/node\/bin:\/opt\/bin node .*my-app\.mjs"? %U$/)
+    expect(entry().Exec).not.toContain('/opt/my-app/electron')
+  })
+
+  it.skipIf(platform === 'win32')("runs node by its own path, its folder first on the PATH, as a version manager's folder there may be gone after a logout", async () => {
+    const shims = join(tmp, 'shims')
+    fs.mkdirSync(shims)
+    fs.writeFileSync(join(shims, 'node'), '#!/bin/sh\necho /opt/node/v22/bin/node\n', { mode: 0o755 })
+    vi.stubEnv('PATH', shims)
+    await launch(undefined, undefined, 'bin/my-app.mjs')
+    expect(entry().Exec).toBe(`env PATH=/opt/node/v22/bin:${shims} /opt/node/v22/bin/node ${join(mocks.dirs.app, 'bin/my-app.mjs')} %U`)
+  })
+
+  it('quotes what the entry runs where it must, so a path can hold spaces and what the desktop or a shell would expand', async () => {
+    vi.stubEnv('PATH', '/my tools/bin:/a$b/"c"/`d`/e\\f/50%')
+    await launch()
+    expect(entry().Exec).toContain('env "PATH=/my tools/bin:/a\\\\$b/\\\\"c\\\\"/\\\\`d\\\\`/e\\\\\\\\f/50%%" ')
+  })
+
+  it('writes it where the desktop keeps its data, when that is not the default', async () => {
+    vi.stubEnv('XDG_DATA_HOME', join(tmp, 'data'))
+    await launch()
+    expect(fs.existsSync(join(tmp, 'data/applications/com.example.my-app.desktop'))).toBe(true)
+    expect(fs.existsSync(file())).toBe(false)
+  })
+
+  it('gives it the description as its tooltip and the PNG as its icon, kept in userData', async () => {
+    await launch({ name: 'My App', description: 'Does things', icon: 'icon.png' })
+    const icon = join(mocks.dirs.userData, 'shortcut-icons/com.electron.my-app.png')
+    const { Comment, Icon } = entry('com.electron.my-app')
+    expect([Comment, Icon.replaceAll('\\\\', '\\')]).toEqual(['Does things', icon]) // run on Windows, the path has backslashes, each written as two
+    expect(fs.readFileSync(icon, 'utf8')).toBe('icon512')
+  })
+
+  it('keeps a name or description with a backslash or line break on its own line', async () => {
+    await launch({ appId: 'com.example.my-app', name: 'My\\App', description: 'Edits notes\nand syncs them' })
+    expect(entry()).toMatchObject({ Name: 'My\\\\App', Comment: 'Edits notes\\nand syncs them' })
+    expect(Object.keys(entry())).toEqual(['Type', 'Name', 'Comment', 'Exec', 'StartupWMClass', 'Terminal'])
+  })
+
+  it("names the entry of a scoped package's default app id as a file can be named", async () => {
+    await launch({ appId: 'com.electron.@acme/my-app', name: 'My App' })
+    expect(fs.existsSync(file('com.electron.acme-my-app'))).toBe(true)
+    expect(mocks.app.setDesktopName).toHaveBeenCalledWith('com.electron.acme-my-app.desktop')
+  })
+
+  it("declares the schemes of the app's links, which it hands the app as an argument", async () => {
+    await launch({ appId: 'com.example.my-app', name: 'My App', schemes: ['my-app', 'my-app-dev'] })
+    expect(entry().MimeType).toBe('x-scheme-handler/my-app;x-scheme-handler/my-app-dev;')
+    expect(entry().Exec).toMatch(/ %U$/)
+  })
+
+  it("re-points it when this launch's PATH is another", async () => {
+    await launch()
+    vi.stubEnv('PATH', '/opt/node-next/bin:/opt/bin')
+    await launch()
+    expect(entry().Exec).toContain('env PATH=/opt/node-next/bin:/opt/bin ')
   })
 })
 

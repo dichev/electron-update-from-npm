@@ -1,7 +1,7 @@
 // check() reports a newer release on npm or in a git source's tags, only for an `npm i -g` install (and dev,
 // for debugging), offers an npx run the global install, and install() installs it through bin/update.js. These tests pin who is asked, when a version
 // counts as newer, which failures stay silent and which reach the user, and what the update script is handed.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Hoisted, so the mocked modules share them
 const mocks = vi.hoisted(() => ({
@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   spawn: vi.fn(),
   execFile: vi.fn(),
   exec: vi.fn(),
+  startInTerminal: vi.fn(),
 }))
 vi.mock('electron', () => ({ app: mocks.app, dialog: mocks.dialog, clipboard: mocks.clipboard }))
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn, exec: mocks.exec, execFile: mocks.execFile }))
+vi.mock('../src/linux/update-terminal.js', () => ({ startInTerminal: mocks.startInTerminal }))
 // The app paths here are made up
 vi.mock('node:fs', async original => ({ default: { ...(await original()).default, realpathSync: path => path } }))
 
@@ -329,6 +331,29 @@ describe('install', () => {
     await launchAndInstall('npm-global')
     expect(mocks.app.quit).not.toHaveBeenCalled()
     expect(mocks.dialog.showErrorBox).toHaveBeenCalled()
+  })
+
+  describe('@linux', () => {
+    const { platform } = process
+    beforeEach(() => Object.defineProperty(process, 'platform', { value: 'linux' }))
+    afterEach(() => Object.defineProperty(process, 'platform', { value: platform }))
+
+    it('quits once the update runs in a terminal', async () => {
+      publish('1.11.0')
+      mocks.startInTerminal.mockResolvedValueOnce(true)
+      await launchAndInstall('npm-global')
+      expect(mocks.startInTerminal.mock.calls[0].slice(0, 2)).toEqual(['node', expect.arrayContaining([UPDATE_SCRIPT, 'my-app@1.11.0'])])
+      expect(mocks.spawn).not.toHaveBeenCalled()
+      expect(mocks.app.quit).toHaveBeenCalled()
+    })
+
+    it('runs the update without a terminal when none opens, rather than quitting with nothing updating or reopening the app', async () => {
+      publish('1.11.0')
+      mocks.startInTerminal.mockResolvedValueOnce(false)
+      await launchAndInstall('npm-global')
+      expect(spawnedArgv().slice(0, 2)).toEqual(['node', UPDATE_SCRIPT])
+      expect(mocks.app.quit).toHaveBeenCalled()
+    })
   })
 
   it('runs the update from dev too, without asking to reopen a window whose dev server is gone', async () => {

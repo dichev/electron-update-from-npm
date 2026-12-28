@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { app, clipboard, dialog } from 'electron'
 import semver from 'semver'
 import { LAUNCH_MODES, launchMode } from './launch-mode.js'
+import { startInTerminal } from './linux/update-terminal.js'
 import { inBundle } from './macos/bundle.js'
 import { writeShortcuts } from './shortcuts.js'
 import { inConsole } from './windows/update-console.js'
@@ -51,7 +52,7 @@ export class NpmUpdater {
   // Never throws: a missing launcher isn't worth failing the app's startup over, and the next launch retries.
   createShortcuts(options) {
     try {
-      writeShortcuts(this.#mode, this.#appPath, this.#pkg.name, options)
+      writeShortcuts(this.#mode, this.#appPath, this.#pkg.name, binPath(this.#pkg), options)
     } catch (err) {
       console.warn('[electron-update-from-npm] shortcuts failed:', err.message)
     }
@@ -91,9 +92,11 @@ export class NpmUpdater {
     const reopen = this.#mode !== LAUNCH_MODES.NPM_DEV && bin ? ['--reopen', bin, '--current', this.#appPath] : []
     const args = [UPDATE_SCRIPT, process.pid, this.#pkg.name, spec, ...reopen].map(String)
     // The system node, not our electron.exe: npm can't replace the package while anything runs inside it.
-    // @windows in a console showing the progress; @macOS the script opens a window for it itself
+    // @windows in a console and @linux in a terminal if one opens, showing the progress; @macOS the script opens a window for it itself
+    const options = { detached: true, stdio: ['ignore', 'inherit', 'inherit'], cwd: homedir() }
+    if (process.platform === 'linux' && await startInTerminal('node', args, options)) return app.quit()
     const [command, commandArgs] = process.platform === 'win32' ? inConsole(`Updating ${app.getName()}`, 'node', args) : ['node', args]
-    const updating = spawn(command, commandArgs, { detached: true, stdio: ['ignore', 'inherit', 'inherit'], cwd: homedir() })
+    const updating = spawn(command, commandArgs, options)
     try {
       await once(updating, 'spawn')
       app.quit()

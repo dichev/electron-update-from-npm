@@ -1,20 +1,22 @@
-// Launcher shortcuts for an `npm i -g` install: when to write them. How is in windows/shortcuts.js and macos/shortcuts.js.
+// Launcher shortcuts for an `npm i -g` install: when to write them. How is in each OS's own shortcuts.js.
 // Written from the app rather than a postinstall: npm runs no uninstall hooks anyway, and plain node has no shortcut API.
 import fs from 'node:fs'
 import { join, resolve } from 'node:path'
 import { app, nativeImage } from 'electron'
 import { LAUNCH_MODES } from './launch-mode.js'
+import { LinuxDesktopEntry } from './linux/shortcuts.js'
 import { MacBundle } from './macos/shortcuts.js'
 import { WindowsLinks } from './windows/shortcuts.js'
 
-const SHORTCUTS = { win32: WindowsLinks, darwin: MacBundle }
+const SHORTCUTS = { win32: WindowsLinks, darwin: MacBundle, linux: LinuxDesktopEntry }
 
-export function writeShortcuts(mode, appPath, packageName, { appId = `com.electron.${packageName}`, name = app.getName(), description = '', icon, schemes = [] } = {}) {
+export function writeShortcuts(mode, appPath, packageName, bin, { appId = `com.electron.${packageName}`, name = app.getName(), description = '', icon, schemes = [] } = {}) {
   const Shortcuts = SHORTCUTS[process.platform]
   if (!Shortcuts) return
 
   // An installed package and a repo checkout get their own shortcuts, so both stay launchable
-  const shortcut = mode === LAUNCH_MODES.NPM_START || mode === LAUNCH_MODES.NPM_DEV ? { id: `${appId}.local`, name: `${name} (local)`, description, schemes } : { id: appId, name, description, schemes }
+  const local = mode === LAUNCH_MODES.NPM_START || mode === LAUNCH_MODES.NPM_DEV
+  const shortcut = { id: local ? `${appId}.local` : appId, name: local ? `${name} (local)` : name, description, schemes, bin }
   Shortcuts.setAppId?.(shortcut.id)
   if (mode === LAUNCH_MODES.NPX_TEMP || mode === LAUNCH_MODES.NPM_DEV) return // an npx cache dir is deleted later, and dev shouldn't touch the user's shortcuts
 

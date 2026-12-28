@@ -1,7 +1,7 @@
 import type { LaunchMode } from './launch-mode.js'
 export { LAUNCH_MODES, type LaunchMode } from './launch-mode.js'
 
-/** Your app's package.json: what to check on npm, the running version, and the `bin` that reopens the app after an update. */
+/** Your app's package.json: what to check on npm, the running version, and the `bin` that reopens the app after an update, and @linux starts it from the menu. */
 export interface AppPackage {
   name: string
   version: string
@@ -43,15 +43,15 @@ export interface UpdateProblem {
 }
 
 export interface ShortcutOptions {
-  /** Reverse-DNS app id, for the @windows taskbar and the @macOS bundle; a repo checkout gets `.local` appended. Default: `com.electron.<package name>`. */
+  /** Reverse-DNS app id, for the @windows taskbar, the @macOS bundle and the @linux .desktop file's name; a repo checkout gets `.local` appended. Default: `com.electron.<package name>`. */
   appId?: string
   /** Shortcut name; a repo checkout gets ` (local)` appended. Default: `app.getName()`. */
   name?: string
-  /** @windows The shortcut's tooltip. */
+  /** @windows @linux The shortcut's tooltip. */
   description?: string
-  /** A PNG for the shortcuts' icon, absolute or relative to the app folder; converted to an .ico (kept in userData) and an .icns. Default: Electron's icon. */
+  /** A PNG for the shortcuts' icon, absolute or relative to the app folder; converted to an .ico (kept in userData) and an .icns. Default: Electron's icon, @linux none. */
   icon?: string
-  /** @macOS The URL schemes of the app's links, like `my-app` for `my-app://…`, which the bundle declares: only a bundle can own one. Running from it (`inBundle`), the app claims one with `app.setAsDefaultProtocolClient(scheme)` and gets its links as `open-url` events. Default: none. */
+  /** @macOS @linux The URL schemes of the app's links, like `my-app` for `my-app://…`, which the bundle or the menu entry declares: only they can own one. The app claims one with `app.setAsDefaultProtocolClient(scheme)`: @macOS running from its bundle (`inBundle`), and gets its links as `open-url` events; @linux after `createShortcuts()`, and gets them as command-line arguments, which its `bin` has to pass on. Default: none. */
   schemes?: string[]
 }
 
@@ -66,7 +66,7 @@ export class NpmUpdater {
   readonly launchMode: LaunchMode
   /** @macOS Whether the app runs from its own bundle, so the Dock has its name and icon already; false on npm's Electron.app, where setting `app.dock`'s icon hides Electron's, and on any other OS. */
   readonly inBundle: boolean
-  /** Writes @windows Start Menu + Desktop shortcuts and @macOS the app's own bundle in ~/Applications, for an `npm i -g` install, on the first launch after each install or update; later launches only re-point the ones still there, and only if their target, options or icon changed. @macOS it then restarts the app from its bundle, so the Dock shows the app rather than Electron, and nothing after the call runs in the launch it ends. Call before any window is created. Never throws: a failed write is logged and retried on the next launch. */
+  /** Writes @windows Start Menu + Desktop shortcuts, @macOS the app's own bundle in ~/Applications and @linux an applications menu entry, for an `npm i -g` install, on the first launch after each install or update; later launches only re-point the ones still there, and only if their target, options or icon changed. @macOS it then restarts the app from its bundle, so the Dock shows the app rather than Electron, and nothing after the call runs in the launch it ends. Call before any window is created, @linux before the app is ready. Never throws: a failed write is logged and retried on the next launch. */
   createShortcuts(options?: ShortcutOptions): void
   /** Asks for a newer version; calls made while a check is running share it. Under npx, resolves to an `InstallOffer` at once. Resolves to null when up to date, from a repo checkout, or on a passing failure (keeping an update already found). */
   check(): Promise<Update | InstallOffer | UpdateProblem | null>
