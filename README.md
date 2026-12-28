@@ -99,12 +99,14 @@ updater.launchMode      // 'npm-global' | 'npx-temp' | 'npm-start' (repo checkou
                         // without electron: launchMode(dir) from 'electron-update-from-npm/launch-mode'
 ```
 
-## Bundling
+## Dependencies and bundling
 
-If you bundle your main process, keep this package external, so it stays in `node_modules` next to the `bin/update.js` it starts. By default electron-vite 5+ does this for everything in `dependencies`, but elsewhere mark it yourself:
+Users don't get your `package-lock.json`, so npm may install newer dependencies than you tested. To avoid that, bundle what you can and keep it in `devDependencies`. Leave only `electron`, this package and native modules in `dependencies`, at exact versions (`npm i -E`).
+
+Your bundler must skip those `dependencies`. electron-vite 5+ already does; in plain Vite:
 
 ```js
-build: { rollupOptions: { external: ['electron-update-from-npm'] } } // Vite; esbuild: --external:electron-update-from-npm
+build: { rollupOptions: { external: Object.keys(pkg.dependencies) } } // pkg is your package.json
 ```
 
 ## License
