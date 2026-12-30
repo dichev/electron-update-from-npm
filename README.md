@@ -111,6 +111,7 @@ launcher(appDir, electron) // from 'electron-update-from-npm/launcher', for your
 
 - **Your app in the Dock, not Electron**: the shortcut is a copy of Electron with your app's name and icon. When started from a terminal, your app restarts into that copy. To avoid the restart, start it [like this example](example/shortcuts/bin.js).
 - **Links that open your app**: links like `my-app://…` can open your app too, on Linux as well, [like in this example](example/shortcuts/main.js).
+- **The terminal's PATH**: apps opened from Finder or the Dock don't get it, so `new NpmUpdater()` sets `process.env.PATH` to your login shell's when it has no `node`. Create it before starting processes that need that PATH.
 
 ## Dependencies and bundling
 

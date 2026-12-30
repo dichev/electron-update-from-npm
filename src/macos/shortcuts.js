@@ -21,7 +21,7 @@ export class MacBundle {
 
   paths() { return [this.path] }
 
-  get inputs() { return [this.electron, electronVersion(this.electron), process.env.PATH] }
+  get inputs() { return [this.electron, electronVersion(this.electron)] }
 
   get current() { return isCurrent(this.path, this.appPath, this.electron) }
 
@@ -57,7 +57,6 @@ export class MacBundle {
     fs.rmSync(old, { recursive: true, force: true })
   }
 
-  // Finder launches get a bare PATH, so the plist passes on this launch's (the update needs npm and node, the app maybe more)
   #brand(bundle, iconAt) {
     const { name, id, schemes } = this.shortcut
     const set = (key, value, type = 'string') => execFileSync('plutil', ['-replace', key, `-${type}`, value, join(bundle, 'Contents/Info.plist')])
@@ -69,7 +68,6 @@ export class MacBundle {
     set('CFBundleDisplayName', name)
     set('CFBundleIdentifier', id)
     set('CFBundleIconFile', iconAt ? 'icon.icns' : 'electron.icns')
-    set('LSEnvironment.PATH', process.env.PATH)
     set('CFBundleURLTypes', JSON.stringify([{ CFBundleURLName: name, CFBundleURLSchemes: schemes }]), 'json')
     fs.utimesSync(bundle, new Date(), new Date()) // else the Dock and Finder keep the icon and name they read from it before
   }

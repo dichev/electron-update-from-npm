@@ -27,7 +27,8 @@ export class LinuxDesktopEntry {
   write(path, iconAt) {
     const { name, description, schemes, bin } = this.shortcut
     const node = realNode()
-    const PATH = [node && dirname(node), process.env.PATH].filter(Boolean).join(':')
+    const dirs = [node && dirname(node), ...(process.env.PATH ?? '').split(':')].filter(Boolean)
+    const PATH = [...new Set(dirs)].join(':') // each once, as a menu launch's has node's folder already
     // Through the app's bin, which may pass Electron switches the app can't start without
     const command = bin ? [node ?? 'node', join(this.appPath, bin)] : [process.execPath, this.appPath]
     const entry = [

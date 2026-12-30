@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   nativeImage: { createFromPath: vi.fn(path => ({ isEmpty: () => path.endsWith('missing.png'), resize: ({ width }) => ({ toPNG: () => Buffer.from(`${path.match(/(\w+)\.png$/)[1]}${width}`) }) })) },
 }))
 vi.mock('electron', () => ({ app: mocks.app, shell: mocks.shell, nativeImage: mocks.nativeImage }))
+// Has tests of its own, in path.test.js
+vi.mock('../src/macos/path.js', () => ({ restorePath: vi.fn() }))
 
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -98,7 +100,7 @@ describe('createShortcuts', () => {
     await launch()
     fs.rmSync(join(mocks.dirs.desktop, 'My App (local).lnk'))
     vi.clearAllMocks()
-    await launch({ appId: 'com.example.renamed', name: 'My App' }) // likewise a moved checkout, a new logo, or a new PATH on macOS
+    await launch({ appId: 'com.example.renamed', name: 'My App' }) // likewise a moved checkout or a new logo
     expect(written()).toEqual([['start', 'My App (local).lnk', 'com.example.renamed.local']])
   })
 
@@ -226,6 +228,18 @@ describe('the @linux applications menu entry', () => {
     expect(entry().Exec).toBe(`env PATH=/opt/node/v22/bin:${shims} /opt/node/v22/bin/node ${join(mocks.dirs.app, 'bin/my-app.mjs')} %U`)
   })
 
+  it.skipIf(platform === 'win32')("keeps the PATH as it is when opened from the menu, which starts the app with the entry's own", async () => {
+    const bin = join(tmp, 'node-bin')
+    fs.mkdirSync(bin)
+    fs.writeFileSync(join(bin, 'node'), `#!/bin/sh\necho ${bin}/node\n`, { mode: 0o755 })
+    vi.stubEnv('PATH', `/opt/bin:${bin}`)
+    await launch()
+    expect(entry().Exec).toContain(`env PATH=${bin}:/opt/bin `)
+    vi.stubEnv('PATH', `${bin}:/opt/bin`)
+    await launch()
+    expect(entry().Exec).toContain(`env PATH=${bin}:/opt/bin `)
+  })
+
   it('quotes what the entry runs where it must, so a path can hold spaces and what the desktop or a shell would expand', async () => {
     vi.stubEnv('PATH', '/my tools/bin:/a$b/"c"/`d`/e\\f/50%')
     await launch()
@@ -292,7 +306,6 @@ describe.runIf(platform === 'darwin')('the @macOS bundle', () => {
   <key>CFBundleIdentifier</key><string>com.github.Electron</string>
   <key>CFBundleIconFile</key><string>electron.icns</string>
   <key>CFBundleVersion</key><string>${version}</string>
-  <key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
 </dict>
 </plist>`)
     runFrom(join(npm(), 'Contents/MacOS/Electron'))
@@ -301,14 +314,12 @@ describe.runIf(platform === 'darwin')('the @macOS bundle', () => {
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     vi.stubEnv('HOME', mocks.dirs.home)
-    vi.stubEnv('PATH', '/opt/node/bin:/usr/bin:/bin')
     installElectron('45.0.0')
   })
 
-  it("copies npm's Electron.app under the app's name and id, linked to the app, with this launch's PATH", async () => {
+  it("copies npm's Electron.app under the app's name and id, linked to the app", async () => {
     await launch()
     expect(['CFBundleName', 'CFBundleDisplayName', 'CFBundleIdentifier', 'CFBundleIconFile'].map(key => plist(key))).toEqual(['My App', 'My App', 'com.example.my-app', 'electron.icns'])
-    expect([plist('LSEnvironment.PATH'), plist('LSEnvironment.MallocNanoZone')]).toEqual(['/opt/node/bin:/usr/bin:/bin', '0'])
     expect(fs.readFileSync(electron(), 'utf8')).toBe('electron 45.0.0')
     expect(fs.readlinkSync(join(bundle(), 'Contents/Resources/app'))).toBe(mocks.dirs.app)
     expect(plist('CFBundleName', npm())).toBe('Electron')
@@ -378,7 +389,7 @@ describe.runIf(platform === 'darwin')('the @macOS bundle', () => {
     expect(fs.readFileSync(electron('My App (local)'), 'utf8')).toBe('electron 46.0.0')
   })
 
-  it('changes only the name, id, icon and PATH of the bundle the app is running from, and marks it changed for the Dock to read again', async () => {
+  it('changes only the name, id and icon of the bundle the app is running from, and marks it changed for the Dock to read again', async () => {
     await launch()
     const built = fs.statSync(bundle()).ino
     fs.utimesSync(bundle(), new Date(0), new Date(0))
@@ -389,14 +400,13 @@ describe.runIf(platform === 'darwin')('the @macOS bundle', () => {
     expect(fs.statSync(bundle()).mtimeMs).toBeGreaterThan(0)
   })
 
-  it("changes a checkout's bundle in place too when only this launch's PATH is new, rather than copying Electron again", async () => {
+  it("changes a checkout's bundle in place too, rather than copying Electron again", async () => {
     installAt('src')
     installElectron('45.0.0')
     await launch()
     const built = fs.statSync(bundle('My App (local)')).ino
-    vi.stubEnv('PATH', '/opt/node24/bin:/usr/bin:/bin')
-    await launch()
-    expect(plist('LSEnvironment.PATH', bundle('My App (local)'))).toBe('/opt/node24/bin:/usr/bin:/bin')
+    await launch({ appId: 'com.example.renamed', name: 'My App' })
+    expect(plist('CFBundleIdentifier', bundle('My App (local)'))).toBe('com.example.renamed.local')
     expect(fs.statSync(bundle('My App (local)')).ino).toBe(built)
   })
 

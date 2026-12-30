@@ -61,6 +61,7 @@ export interface PromptOptions {
 }
 
 export class NpmUpdater {
+  /** @macOS Opened from Finder or the Dock, it sets `process.env.PATH` to the login shell's, as the one the app gets has no node or npm. */
   constructor(pkg: AppPackage, options?: NpmUpdaterOptions)
   /** How the app was launched: `npm-global`, `npx-temp`, `npm-start` (a repo checkout), or `npm-dev` (with `dev`). */
   readonly launchMode: LaunchMode

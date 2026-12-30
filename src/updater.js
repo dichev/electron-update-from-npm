@@ -11,6 +11,7 @@ import semver from 'semver'
 import { LAUNCH_MODES, launchMode } from './launch-mode.js'
 import { startInTerminal } from './linux/update-terminal.js'
 import { inBundle } from './macos/bundle.js'
+import { restorePath } from './macos/path.js'
 import { writeShortcuts } from './shortcuts.js'
 import { inConsole } from './windows/update-console.js'
 
@@ -37,6 +38,7 @@ export class NpmUpdater {
     this.#appPath = fs.realpathSync(app.getAppPath()) // @macOS the app's bundle reaches it over a link (macos/shortcuts.js)
     this.#mode = launchMode(this.#appPath, { dev })
     this.#source = source
+    if (process.platform === 'darwin') restorePath()
   }
 
   get launchMode() {
